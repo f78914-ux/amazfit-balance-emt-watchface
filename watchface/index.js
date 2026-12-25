@@ -12,14 +12,20 @@ const WEEK_EN = Array.from({ length: 7 }, (_, i) => `week_en/${i}.png`)
 const WING_DIGITS = NUM_0_9('data/wing_')
 const VITAL_DIGITS = NUM_0_9('data/vital_')
 
-const COLOR_RED_ARC = 0xdb363a
-const COLOR_TEAL = 0x2da1c6
-const COLOR_AMBER = 0xd97706
-const COLOR_LOW_RED = 0xd63031
-const COLOR_NAVY = 0x15253d
-const COLOR_SPO2_NAVY = 0x234c76
+const STEP_ARCS = Array.from({ length: 21 }, (_, i) => `arcs_step/${i}.png`)
+const BAT_ARCS = Array.from({ length: 21 }, (_, i) => `arcs_bat/${i}.png`)
+const BAT_LOW_ARCS = Array.from({ length: 21 }, (_, i) => `arcs_bat_low/${i}.png`)
+const SPO2_ARCS = Array.from({ length: 21 }, (_, i) => `arcs_spo2/${i}.png`)
 
-const BATTERY_ICON_MAX_W = 20
+const COLOR_INK = 0x0d1b2a
+const COLOR_RED = 0xdc2626
+const BATTERY_ICON_MAX_W = 21
+
+function pctToStep20(pct) {
+  const clamped = Math.max(0, Math.min(100, pct))
+  if (clamped <= 0) return 0
+  return Math.max(1, Math.min(20, Math.round(clamped / 5)))
+}
 
 WatchFace({
   onInit() {
@@ -27,10 +33,14 @@ WatchFace({
     this.batterySensor = null
     this.spo2Sensor = null
 
-    this.stepArc = null
-    this.batteryArc = null
+    this.stepArcImg = null
+    this.batteryArcImg = null
     this.batteryFill = null
-    this.spo2Arc = null
+    this.spo2ArcImg = null
+
+    this.lastStepIdx = -1
+    this.lastBatKey = ''
+    this.lastSpo2Idx = -1
 
     this.onStepChange = null
     this.onBatteryChange = null
@@ -38,21 +48,16 @@ WatchFace({
   },
 
   updateStepArc() {
-    if (!this.stepArc || !this.stepSensor) return
+    if (!this.stepArcImg || !this.stepSensor) return
     try {
       const current = Number(this.stepSensor.getCurrent()) || 0
       const target = Number(this.stepSensor.getTarget()) || 8000
-      const level = target > 0 ? Math.max(0, Math.min(100, Math.round((current / target) * 100))) : 0
-      this.stepArc.setProperty(prop.MORE, {
-        center_x: 240,
-        center_y: 240,
-        radius: 187,
-        start_angle: 198,
-        end_angle: 238,
-        line_width: 8,
-        color: COLOR_RED_ARC,
-        level,
-      })
+      const pct = target > 0 ? (current / target) * 100 : 0
+      const idx = pctToStep20(pct)
+      if (idx !== this.lastStepIdx) {
+        this.lastStepIdx = idx
+        this.stepArcImg.setProperty(prop.SRC, STEP_ARCS[idx])
+      }
     } catch (e) {}
   },
 
@@ -60,65 +65,46 @@ WatchFace({
     if (!this.batterySensor) return
     try {
       const pct = Math.max(0, Math.min(100, Number(this.batterySensor.getCurrent()) || 0))
-      let arcColor = COLOR_TEAL
-      let iconColor = COLOR_NAVY
-      if (pct < 20) {
-        arcColor = COLOR_LOW_RED
-        iconColor = COLOR_LOW_RED
-      } else if (pct < 35) {
-        arcColor = COLOR_AMBER
-      }
+      const idx = pctToStep20(pct)
+      const isLow = pct < 25
+      const key = `${isLow ? 'L' : 'N'}_${idx}`
 
-      if (this.batteryArc) {
-        this.batteryArc.setProperty(prop.MORE, {
-          center_x: 240,
-          center_y: 240,
-          radius: 187,
-          start_angle: 302,
-          end_angle: 342,
-          line_width: 8,
-          color: arcColor,
-          level: pct,
-        })
+      if (this.batteryArcImg && key !== this.lastBatKey) {
+        this.lastBatKey = key
+        this.batteryArcImg.setProperty(prop.SRC, isLow ? BAT_LOW_ARCS[idx] : BAT_ARCS[idx])
       }
 
       if (this.batteryFill) {
         const w = pct > 0 ? Math.max(2, Math.round((BATTERY_ICON_MAX_W * pct) / 100)) : 0
         this.batteryFill.setProperty(prop.MORE, {
-          x: 347,
-          y: 128,
+          x: 345,
+          y: 122,
           w,
-          h: 8,
+          h: 9,
           radius: 2,
-          color: iconColor,
+          color: isLow ? COLOR_RED : COLOR_INK,
         })
       }
     } catch (e) {}
   },
 
   updateSpo2Arc() {
-    if (!this.spo2Arc || !this.spo2Sensor) return
+    if (!this.spo2ArcImg || !this.spo2Sensor) return
     try {
       const res = this.spo2Sensor.getCurrent()
       const val = res && typeof res.value === 'number' ? res.value : 0
-      const level = val > 0 ? Math.max(0, Math.min(100, Math.round(val))) : 0
-      this.spo2Arc.setProperty(prop.MORE, {
-        center_x: 240,
-        center_y: 240,
-        radius: 180,
-        start_angle: 28,
-        end_angle: 52,
-        line_width: 7,
-        color: COLOR_SPO2_NAVY,
-        level,
-      })
+      const idx = pctToStep20(val)
+      if (idx !== this.lastSpo2Idx) {
+        this.lastSpo2Idx = idx
+        this.spo2ArcImg.setProperty(prop.SRC, SPO2_ARCS[idx])
+      }
     } catch (e) {}
   },
 
   build() {
     const NORMAL = show_level.ONLY_NORMAL
 
-    // 1. Pre-rendered 480x480 Fire & EMT Special Edition background
+    // 1. Pre-rendered 480x480 structural dial & AMOLED-optimized 60-tick bezel
     createWidget(widget.IMG, {
       x: 0,
       y: 0,
@@ -128,60 +114,70 @@ WatchFace({
       show_level: NORMAL,
     })
 
-    // 2. Curved Progress Arcs (Steps Left-Red, Battery Right-Teal, SpO2 Bottom-Right Navy)
-    this.stepArc = createWidget(widget.ARC_PROGRESS, {
-      center_x: 240,
-      center_y: 240,
-      radius: 187,
-      start_angle: 198,
-      end_angle: 238,
-      line_width: 8,
-      color: COLOR_RED_ARC,
-      level: 0,
+    // 2. Dedicated high-palette layers: Maltese Cross + Star of Life crest & crisp ECG waveform
+    createWidget(widget.IMG, {
+      x: 178,
+      y: 62,
+      w: 124,
+      h: 82,
+      src: 'crest.png',
       show_level: NORMAL,
     })
 
-    this.batteryArc = createWidget(widget.ARC_PROGRESS, {
-      center_x: 240,
-      center_y: 240,
-      radius: 187,
-      start_angle: 302,
-      end_angle: 342,
-      line_width: 8,
-      color: COLOR_TEAL,
-      level: 0,
+    createWidget(widget.IMG, {
+      x: 126,
+      y: 344,
+      w: 102,
+      h: 28,
+      src: 'ecg.png',
       show_level: NORMAL,
     })
 
-    this.spo2Arc = createWidget(widget.ARC_PROGRESS, {
-      center_x: 240,
-      center_y: 240,
-      radius: 180,
-      start_angle: 28,
-      end_angle: 52,
-      line_width: 7,
-      color: COLOR_SPO2_NAVY,
-      level: 0,
+    // 3. Ultra-smooth pre-rendered 4x-supersampled curved progress arcs (zero hardware jaggedness)
+    this.stepArcImg = createWidget(widget.IMG, {
+      x: 50,
+      y: 74,
+      w: 102,
+      h: 114,
+      src: STEP_ARCS[0],
+      show_level: NORMAL,
+    })
+
+    this.batteryArcImg = createWidget(widget.IMG, {
+      x: 328,
+      y: 74,
+      w: 102,
+      h: 114,
+      src: BAT_ARCS[0],
+      show_level: NORMAL,
+    })
+
+    this.spo2ArcImg = createWidget(widget.IMG, {
+      x: 330,
+      y: 314,
+      w: 82,
+      h: 84,
+      src: SPO2_ARCS[0],
       show_level: NORMAL,
     })
 
     // Battery icon dynamic inner fill bar
     this.batteryFill = createWidget(widget.FILL_RECT, {
-      x: 347,
-      y: 128,
+      x: 345,
+      y: 122,
       w: 0,
-      h: 8,
+      h: 9,
       radius: 2,
-      color: COLOR_NAVY,
+      color: COLOR_INK,
       show_level: NORMAL,
     })
 
-    // 3. Upper-Left Steps Count
+    // 4. Upper-Left Steps Count (opaque pre-blended digits)
     createWidget(widget.TEXT_IMG, {
       x: 82,
-      y: 142,
+      y: 139,
       w: 88,
-      h: 22,
+      h: 24,
       font_array: WING_DIGITS,
       h_space: 1,
       align_h: align.CENTER_H,
@@ -189,12 +185,12 @@ WatchFace({
       show_level: NORMAL,
     })
 
-    // 4. Upper-Right Battery Percentage
+    // 5. Upper-Right Battery Percentage (opaque pre-blended digits)
     createWidget(widget.TEXT_IMG, {
       x: 318,
-      y: 142,
+      y: 139,
       w: 80,
-      h: 22,
+      h: 24,
       font_array: WING_DIGITS,
       h_space: 1,
       align_h: align.CENTER_H,
@@ -205,11 +201,11 @@ WatchFace({
       show_level: NORMAL,
     })
 
-    // 5. Center Digital Time: HH:MM (navy) + AM/PM + Red Seconds (:SS)
+    // 6. Hero Condensed Tactical Time: HH:MM + AM/PM + Fire Red :SS (opaque white sprites)
     createWidget(widget.IMG_TIME, {
       hour_zero: 1,
-      hour_startX: 76,
-      hour_startY: 196,
+      hour_startX: 82,
+      hour_startY: 194,
       hour_array: TIME_DIGITS,
       hour_space: 2,
       hour_align: align.LEFT,
@@ -223,27 +219,27 @@ WatchFace({
       second_zero: 1,
       second_follow: 0,
       second_startX: 351,
-      second_startY: 232,
+      second_startY: 230,
       second_array: SEC_DIGITS,
       second_space: 1,
       second_align: align.LEFT,
-      am_x: 358,
-      am_y: 204,
+      am_x: 356,
+      am_y: 202,
       am_en_path: 'time/am.png',
       am_sc_path: 'time/am.png',
       am_tc_path: 'time/am.png',
-      pm_x: 358,
-      pm_y: 204,
+      pm_x: 356,
+      pm_y: 202,
       pm_en_path: 'time/pm.png',
       pm_sc_path: 'time/pm.png',
       pm_tc_path: 'time/pm.png',
       show_level: NORMAL,
     })
 
-    // 6. Bilingual Date & Weekday Row: Left = "12月24日 週四" | Right = "DEC 24 THU"
+    // 7. Bilingual Date & Weekday Row: "12月24日 週四 | DEC 24 THU"
     createWidget(widget.IMG_DATE, {
-      month_startX: 96,
-      month_startY: 283,
+      month_startX: 92,
+      month_startY: 284,
       month_zero: 1,
       month_space: 1,
       month_align: align.LEFT,
@@ -267,7 +263,7 @@ WatchFace({
 
     createWidget(widget.IMG_WEEK, {
       x: 194,
-      y: 283,
+      y: 284,
       week_en: WEEK_ZH,
       week_sc: WEEK_ZH,
       week_tc: WEEK_ZH,
@@ -276,7 +272,7 @@ WatchFace({
 
     createWidget(widget.IMG_DATE, {
       month_startX: 250,
-      month_startY: 283,
+      month_startY: 284,
       month_is_character: true,
       month_space: 1,
       month_align: align.LEFT,
@@ -293,20 +289,20 @@ WatchFace({
     })
 
     createWidget(widget.IMG_WEEK, {
-      x: 329,
-      y: 283,
+      x: 331,
+      y: 284,
       week_en: WEEK_EN,
       week_sc: WEEK_EN,
       week_tc: WEEK_EN,
       show_level: NORMAL,
     })
 
-    // 7. Bottom-Left Heart Rate Value (right-aligned next to "BPM")
+    // 8. Bottom-Left Heart Rate Value (right-aligned next to "BPM")
     createWidget(widget.TEXT_IMG, {
-      x: 136,
-      y: 319,
-      w: 48,
-      h: 26,
+      x: 135,
+      y: 315,
+      w: 52,
+      h: 28,
       font_array: VITAL_DIGITS,
       h_space: 1,
       align_h: align.RIGHT,
@@ -315,12 +311,12 @@ WatchFace({
       show_level: NORMAL,
     })
 
-    // 8. Bottom-Right Blood Oxygen SpO2 Value (right-aligned next to O2 droplet)
+    // 9. Bottom-Right Blood Oxygen SpO2 Value (right-aligned next to O2 droplet)
     createWidget(widget.TEXT_IMG, {
-      x: 252,
-      y: 319,
-      w: 72,
-      h: 26,
+      x: 248,
+      y: 315,
+      w: 73,
+      h: 28,
       font_array: VITAL_DIGITS,
       h_space: 1,
       align_h: align.RIGHT,
@@ -332,12 +328,12 @@ WatchFace({
       show_level: NORMAL,
     })
 
-    // 9. Quick-Launch Tap Shortcuts (Steps, Heart Rate, SpO2)
+    // 10. Quick-Launch Tap Zones (Steps, Heart Rate, SpO2)
     createWidget(widget.IMG_CLICK, {
       x: 56,
-      y: 92,
+      y: 90,
       w: 120,
-      h: 94,
+      h: 98,
       src: 'data/empty.png',
       type: data_type.STEP,
       show_level: NORMAL,
@@ -347,7 +343,7 @@ WatchFace({
       x: 84,
       y: 310,
       w: 154,
-      h: 82,
+      h: 84,
       src: 'data/empty.png',
       type: data_type.HEART,
       show_level: NORMAL,
@@ -357,13 +353,13 @@ WatchFace({
       x: 242,
       y: 310,
       w: 154,
-      h: 82,
+      h: 84,
       src: 'data/empty.png',
       type: data_type.SPO2,
       show_level: NORMAL,
     })
 
-    // 10. Live Sensor Listeners for Curved Progress Arcs
+    // 11. Live Sensor Listeners
     try {
       this.stepSensor = new Step()
       this.onStepChange = () => this.updateStepArc()
