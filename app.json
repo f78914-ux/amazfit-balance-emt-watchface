@@ -1,0 +1,66 @@
+{
+  "configVersion": "v3",
+  "app": {
+    "appId": 1089911,
+    "appName": "Fire & EMT Special",
+    "appType": "watchface",
+    "version": {
+      "code": 1,
+      "name": "1.0.0"
+    },
+    "icon": "icon.png",
+    "vender": "FireEMT",
+    "description": "FIRE & EMT Emergency Rescue 特仕版數位錶盤，專為 Amazfit Balance (480x480) 打造，具備 60 秒精密外圈刻度、消防十字與生命之星徽章、步數/電量/血氧弧形進度條、AM/PM 與紅色秒數、中英雙語日期星期、心率 ECG 與血氧顯示。"
+  },
+  "permissions": [
+    "data:user.hd.heart_rate",
+    "data:user.hd.spo2",
+    "data:user.hd.step"
+  ],
+  "runtime": {
+    "apiVersion": {
+      "compatible": "3.0.0",
+      "target": "3.6.0",
+      "minVersion": "3.0.0"
+    }
+  },
+  "targets": {
+    "balance": {
+      "module": {
+        "watchface": {
+          "path": "watchface/index",
+          "main": 1,
+          "editable": 0,
+          "lockscreen": 0
+        }
+      },
+      "platforms": [
+        {
+          "name": "Amazfit Balance CN",
+          "deviceSource": 8519936
+        },
+        {
+          "name": "Amazfit Balance Global",
+          "deviceSource": 8519937
+        },
+        {
+          "name": "Amazfit Balance Global NFC",
+          "deviceSource": 8519939
+        }
+      ],
+      "designWidth": 480
+    }
+  },
+  "i18n": {
+    "zh-TW": {
+      "appName": "FIRE & EMT 特仕版"
+    },
+    "zh-CN": {
+      "appName": "FIRE & EMT 特仕版"
+    },
+    "en-US": {
+      "appName": "Fire & EMT Special"
+    }
+  },
+  "defaultLanguage": "zh-TW"
+}
